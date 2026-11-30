@@ -4,7 +4,7 @@
 
 # SHTempBlocks
 
-*Les blocs posés dans certaines régions WorldGuard (ex. 1vs1) disparaissent après un délai.*
+*Les blocs posés dans certaines régions WorldGuard disparaissent après un délai.*
 
 <img src="https://img.shields.io/badge/Paper-26.3-f2a900?style=for-the-badge" alt="Paper 26.3"> <img src="https://img.shields.io/badge/Java-25-e76f00?style=for-the-badge" alt="Java 25"> <img src="https://img.shields.io/badge/SkyHand-Opale-3aa655?style=for-the-badge" alt="SkyHand Opale">
 
@@ -14,7 +14,7 @@
 
 ## Présentation
 
-Les blocs posés dans certaines régions WorldGuard (ex. 1vs1) disparaissent après un délai.
+Les blocs posés dans certaines régions WorldGuard disparaissent après un délai.
 
 Utilisé sur : **Opale**.
 
@@ -24,9 +24,9 @@ Utilisé sur : **Opale**.
 
 ## Commandes
 
-| Commande | Description | Permission |
-|---|---|---|
-| `/shtempblocks reload` | Relit `config.yml` et `messages.yml`. `Delay` ne vaut que pour les blocs posés après le rechargement ; un fichier illisible laisse l'ancienne configuration en place. | `shtempblocks.admin.reload` |
+| Commande | Alias | Description | Permission |
+|---|---|---|---|
+| `/shtempblocks reload` | — | Relit `config.yml` et `messages.yml`. `Delay` ne vaut que pour les blocs posés après le rechargement ; un fichier illisible laisse l'ancienne configuration en place. | `shtempblocks.admin.reload` |
 
 ## Permissions
 
@@ -42,7 +42,8 @@ Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'
 <pre>
 plugins/SHTempBlocks/
 ├── <a href="src/main/resources/config.yml">config.yml</a>
-└── <a href="src/main/resources/messages.yml">messages.yml</a>
+├── <a href="src/main/resources/messages.yml">messages.yml</a>
+└── temp_blocks.yml   blocs encore en place, écrit par le plugin (à ne pas modifier)
 </pre>
 
 ## Compilation
