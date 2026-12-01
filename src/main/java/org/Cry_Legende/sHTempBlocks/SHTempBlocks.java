@@ -5,7 +5,6 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.InvalidConfigurationException;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -34,8 +33,11 @@ import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.World;
 
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Set;
 import java.util.UUID;
 import java.io.File;
 import java.io.IOException;
@@ -45,11 +47,20 @@ import java.util.Locale;
 
 public class SHTempBlocks extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
 
+    /** Listes de config.yml remplies par le staff : les exemples du jar n'y sont jamais ajoutés. */
+    private static final String[] CONFIG_CONTENT = {"Regions", "Blacklist"};
+
     // Réglages de config.yml : remplacés tous ensemble par /shtempblocks reload
     private volatile int delay;
     private volatile String hologramFormat;
+    private volatile double hologramHeight;
+    private volatile Color hologramBackground;
+    private volatile boolean hologramShadow;
+    private volatile boolean hologramSeeThrough;
     private volatile List<String> regions;
-    private volatile List<String> blacklist;
+    private volatile Set<Material> blacklist;
+    /** Nombre d'entrées de Blacklist, affiché au rechargement. */
+    private volatile int blacklistEntries;
     private volatile YamlConfiguration messages;
     private List<TempBlockTask> activeTasks = new ArrayList<>();
     private File tempBlocksFile;
@@ -57,10 +68,21 @@ public class SHTempBlocks extends JavaPlugin implements Listener, CommandExecuto
 
     @Override
     public void onEnable() {
-        // Chargement de la configuration par défaut
-        saveDefaultConfig();
-        applyConfig(getConfig());
-        messages = loadMessages(new File(getDataFolder(), "messages.yml"));
+        // config.yml et messages.yml, complétés par les options nouvelles du jar
+        YamlConfiguration config;
+        try {
+            config = FichierConfig.charger(this, "config.yml", CONFIG_CONTENT);
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().severe("config.yml illisible, réglages du jar utilisés : " + e.getMessage());
+            config = jarFile("config.yml");
+        }
+        applyConfig(config);
+        try {
+            messages = FichierConfig.charger(this, "messages.yml");
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().severe("messages.yml illisible, textes du jar utilisés : " + e.getMessage());
+            messages = jarFile("messages.yml");
+        }
 
         // Initialisation du fichier YAML pour persister les blocs temporaires
         tempBlocksFile = new File(getDataFolder(), "temp_blocks.yml");
@@ -77,31 +99,64 @@ public class SHTempBlocks extends JavaPlugin implements Listener, CommandExecuto
 
     /** Lit les réglages de config.yml. Les blocs déjà posés gardent le délai qu'ils avaient à la pose. */
     private void applyConfig(FileConfiguration config) {
-        delay = config.getInt("Delay", 30); // Durée avant suppression (en secondes)
-        hologramFormat = config.getString("hologramFormat", "&d⚠ %time%s");
+        delay = config.getInt("Delay"); // Durée avant suppression (en secondes)
+        hologramFormat = config.getString("hologramFormat");
+        hologramHeight = config.getDouble("hologramHeight");
+        hologramBackground = parseColor(config.getString("hologramBackground"));
+        hologramShadow = config.getBoolean("hologramShadow");
+        hologramSeeThrough = config.getBoolean("hologramSeeThrough");
         regions = List.copyOf(config.getStringList("Regions")); // Format "monde:region"
-        blacklist = List.copyOf(config.getStringList("Blacklist"));
+        List<String> names = config.getStringList("Blacklist");
+        Set<Material> blocked = EnumSet.noneOf(Material.class);
+        for (String name : names) {
+            Material material = NomsJeu.materiau(name, getLogger(), "config.yml, Blacklist");
+            if (material != null) {
+                blocked.add(material);
+            }
+        }
+        blacklist = Collections.unmodifiableSet(blocked);
+        blacklistEntries = names.size();
     }
 
-    /** messages.yml, créé s'il manque ; une clé absente du fichier reprend le texte livré avec le plugin. */
-    private YamlConfiguration loadMessages(File file) {
-        if (!file.exists()) {
-            saveResource("messages.yml", false);
+    /** Couleur #AARRGGBB (ou #RRGGBB, opaque) ; illisible, le fond reste transparent avec un avertissement. */
+    private Color parseColor(String text) {
+        if (text != null) {
+            String hex = text.strip();
+            if (hex.startsWith("#")) {
+                hex = hex.substring(1);
+            }
+            try {
+                if (hex.length() == 8) {
+                    return Color.fromARGB((int) Long.parseLong(hex, 16));
+                }
+                if (hex.length() == 6) {
+                    return Color.fromRGB(Integer.parseInt(hex, 16));
+                }
+            } catch (NumberFormatException ignored) {
+                // avertissement ci-dessous
+            }
         }
-        return withDefaults(YamlConfiguration.loadConfiguration(file));
+        getLogger().warning("config.yml, hologramBackground : couleur « " + text
+            + " » illisible (attendu #AARRGGBB), fond transparent.");
+        return Color.fromARGB(0x00000000);
     }
 
-    private YamlConfiguration withDefaults(YamlConfiguration loaded) {
-        try (InputStreamReader defaults = new InputStreamReader(getResource("messages.yml"), StandardCharsets.UTF_8)) {
-            loaded.setDefaults(YamlConfiguration.loadConfiguration(defaults));
-        } catch (IOException | RuntimeException e) {
-            getLogger().warning("Textes livrés avec le plugin illisibles : " + e.getMessage());
+    /** Contenu d'un fichier du jar, pour démarrer quand celui du serveur est illisible. */
+    private YamlConfiguration jarFile(String name) {
+        YamlConfiguration jar = new YamlConfiguration();
+        try (InputStreamReader in = new InputStreamReader(getResource(name), StandardCharsets.UTF_8)) {
+            jar.load(in);
+        } catch (IOException | InvalidConfigurationException | RuntimeException e) {
+            getLogger().warning(name + " du jar illisible : " + e.getMessage());
         }
-        return loaded;
+        return jar;
     }
 
     private void send(CommandSender to, String key, String... replacements) {
-        String text = messages.getString(key, "");
+        String text = messages.getString(key);
+        if (text == null) {
+            text = "";
+        }
         for (int i = 0; i + 1 < replacements.length; i += 2) {
             text = text.replace("{" + replacements[i] + "}", replacements[i + 1]);
         }
@@ -144,32 +199,30 @@ public class SHTempBlocks extends JavaPlugin implements Listener, CommandExecuto
     }
 
     /**
-     * Relit config.yml et messages.yml. Les deux fichiers sont lus avant tout remplacement : s'ils ne sont pas
-     * lisibles, l'ancienne configuration reste en place. temp_blocks.yml (blocs en cours) n'est pas touché.
+     * Relit config.yml et messages.yml, complétés par les options nouvelles du jar. Les deux fichiers sont lus avant
+     * tout remplacement : s'ils ne sont pas lisibles, l'ancienne configuration reste en place. temp_blocks.yml
+     * (blocs en cours) n'est pas touché.
      */
     private void reload(CommandSender sender) {
-        File configFile = new File(getDataFolder(), "config.yml");
-        File messagesFile = new File(getDataFolder(), "messages.yml");
-        YamlConfiguration newConfig = new YamlConfiguration();
-        YamlConfiguration newMessages = new YamlConfiguration();
-        if (!messagesFile.exists()) {
-            saveResource("messages.yml", false);
-        }
-        for (Object[] entry : new Object[][]{{configFile, newConfig}, {messagesFile, newMessages}}) {
-            File file = (File) entry[0];
-            try {
-                ((YamlConfiguration) entry[1]).load(file);
-            } catch (IOException | InvalidConfigurationException e) {
-                String error = String.valueOf(e.getMessage()).replaceAll("\\s+", " ").trim();
-                getLogger().warning(file.getName() + " illisible, configuration inchangée : " + error);
-                send(sender, "reload-error", "file", file.getName(), "error", error);
-                return;
-            }
+        YamlConfiguration newConfig;
+        YamlConfiguration newMessages;
+        String file = "config.yml";
+        try {
+            newConfig = FichierConfig.charger(this, file, CONFIG_CONTENT);
+            file = "messages.yml";
+            newMessages = FichierConfig.charger(this, file);
+        } catch (IOException | InvalidConfigurationException e) {
+            // L'erreur du lecteur YAML, sans le nom du fichier ajouté par FichierConfig
+            Throwable source = e.getCause() instanceof InvalidConfigurationException ? e.getCause() : e;
+            String error = String.valueOf(source.getMessage()).replaceAll("\\s+", " ").trim();
+            getLogger().warning(file + " illisible, configuration inchangée : " + error);
+            send(sender, "reload-error", "file", file, "error", error);
+            return;
         }
         applyConfig(newConfig);
-        messages = withDefaults(newMessages);
+        messages = newMessages;
         send(sender, "reloaded", "regions", String.valueOf(regions.size()),
-            "blocked", String.valueOf(blacklist.size()), "delay", String.valueOf(delay));
+            "blocked", String.valueOf(blacklistEntries), "delay", String.valueOf(delay));
     }
 
     @Override
@@ -215,7 +268,7 @@ public class SHTempBlocks extends JavaPlugin implements Listener, CommandExecuto
         event.setCancelled(true);
 
         // Si le bloc est blacklisté, ne rien faire
-        if (blacklist.contains(event.getBlockPlaced().getType().toString())) {
+        if (blacklist.contains(placedBlockType)) {
             return;
         }
 
@@ -229,12 +282,12 @@ public class SHTempBlocks extends JavaPlugin implements Listener, CommandExecuto
 
 
         // Créer un hologramme (optionnel) pour afficher le timer au-dessus du bloc
-        Location holoLoc = loc.clone().add(0.5, 0.5, 0.5);
+        Location holoLoc = loc.clone().add(0.5, hologramHeight, 0.5);
         TextDisplay hologram = block.getWorld().spawn(holoLoc, TextDisplay.class);
         hologram.setBillboard(Display.Billboard.CENTER);
-        hologram.setShadowed(true);
-        hologram.setSeeThrough(true);
-        hologram.setBackgroundColor(Color.fromARGB(0x00000000)); // Fond transparent
+        hologram.setShadowed(hologramShadow);
+        hologram.setSeeThrough(hologramSeeThrough);
+        hologram.setBackgroundColor(hologramBackground);
         updateHologram(hologram, delay);
 
         // Sauvegarde des données du bloc dans le fichier YAML

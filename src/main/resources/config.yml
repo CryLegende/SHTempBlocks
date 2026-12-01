@@ -21,12 +21,25 @@ Delay: 15
 # Format du texte holographique (la variable %time% sera remplacée par le temps restant)
 hologramFormat: "&d⚠ %time%s"
 
+# Hauteur de l'hologramme au-dessus du bas du bloc, en blocs (0.5 = milieu du bloc)
+hologramHeight: 0.5
+
+# Fond de l'hologramme, couleur #AARRGGBB (AA = opacité, 00 = transparent)
+hologramBackground: "#00000000"
+
+# Ombre sous le texte de l'hologramme
+hologramShadow: true
+
+# Hologramme visible à travers les blocs
+hologramSeeThrough: true
+
 # Liste des régions WorldGuard où le plugin est actif
 # Format : monde:nom_de_la_region
 Regions:
   - "world:spawn"
 
-# Liste des blocs qui ne doivent pas être placés 
+# Liste des blocs qui ne doivent pas être placés (noms du jeu : CHEST ou minecraft:chest). Un nom inconnu est
+# signalé dans la console et ignoré.
 Blacklist:
   # Blocs entités
   - CHEST
