@@ -1,7 +1,7 @@
 name: SHTempBlocks
 version: '${project.version}'
 main: org.Cry_Legende.sHTempBlocks.SHTempBlocks
-api-version: '1.20'
+api-version: '1.21'
 author: Cry_Legende
 description: Les blocs posés dans certaines régions WorldGuard disparaissent après un délai.
 depend: [WorldGuard]
